@@ -51,6 +51,22 @@ hurting.
 | 0.8 | | | | |
 | 1.0 | | | | text only |
 
+### 2026-12-03 00:20 (real, alpha)
+
+real data, 44419 items, 1000 steps; seed=42, k=5, n_candidates=50, max_candidates=500, n_users=200, queries_per_user=5, deplete_fraction=0.9, encoder=patrickjohncyh/fashion-clip; sold items scored per D15; ILD in the alpha=0.5 fused space
+
+| System | alpha | lambda | P@5 | Coverage | Gini | ILD | Sold shown % | Latency mean (ms) | Latency p95 (ms) | Short lists % |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Ours, alpha=0.0 | 0 | 0.7 | 0.785 | 0.101 | 0.909 | 0.226 | 0.0 | 4.24 | 9.46 | 0.0 |
+| Ours, alpha=0.2 | 0.2 | 0.7 | 0.813 | 0.101 | 0.909 | 0.199 | 0.0 | 4.00 | 7.40 | 0.0 |
+| Ours, alpha=0.3 | 0.3 | 0.7 | 0.831 | 0.101 | 0.909 | 0.182 | 0.0 | 4.20 | 7.55 | 0.0 |
+| Ours, alpha=0.4 | 0.4 | 0.7 | 0.847 | 0.101 | 0.909 | 0.167 | 0.0 | 4.29 | 8.20 | 0.0 |
+| Ours, alpha=0.5 | 0.5 | 0.7 | 0.856 | 0.101 | 0.908 | 0.158 | 0.0 | 4.40 | 7.95 | 0.0 |
+| Ours, alpha=0.6 | 0.6 | 0.7 | 0.860 | 0.101 | 0.909 | 0.155 | 0.0 | 2.67 | 3.26 | 0.0 |
+| Ours, alpha=0.7 | 0.7 | 0.7 | 0.852 | 0.101 | 0.909 | 0.157 | 0.0 | 2.85 | 4.11 | 0.0 |
+| Ours, alpha=0.8 | 0.8 | 0.7 | 0.840 | 0.101 | 0.909 | 0.161 | 0.0 | 2.56 | 3.01 | 0.0 |
+| Ours, alpha=1.0 | 1 | 0.7 | 0.820 | 0.100 | 0.910 | 0.172 | 0.0 | 20.08 | 12.37 | 0.0 |
+
 ## Lambda sweep (diversity dial)
 
 alpha fixed at the best value from above. This is the precision/diversity
@@ -120,3 +136,12 @@ explain in the viva. Date each entry.
 - **MMR at lambda=0.7 is a small effect here:** ILD 0.131 -> 0.158, P@5 0.866 -> 0.856. The lambda sweep (#17) will show the full trade-off curve.
 - **Latency:** every system is far under the 1 s budget (p95 at most 13 ms for search + Stage C; a text query encode adds about 35 ms after warm-up). "Ours, MMR off" mean 5.4 ms vs "full" 2.4 ms is almost certainly warm-up/order noise, not MMR being faster. #15 measures this properly with repeats.
 - **Short lists:** 0% for ours even at 90% depletion. Substitution kept every list full, but the widening-round counts aren't recorded yet (see #17).
+
+**2026-12-03: alpha sweep, real data (Sahid, #17).**
+- **Fusion beats either modality alone.** P@5 rises from 0.785 (image only) to a peak of 0.856–0.860 at alpha 0.5–0.6, then falls to 0.820 (text only). Neither encoder alone is the best ranker, which supports one fused vector per item (D3).
+- **Keep alpha = 0.5.** alpha=0.6 is +0.004 P@5, from one seed and 1000 lists, which is well inside the noise. Moving it would also mean re-running the main table and the lambda sweep, both done at 0.5. Not worth it on this evidence.
+- **Coverage does not move with alpha** (0.100–0.101 everywhere, against the 0.113 ceiling). Alpha changes *which* items are shown, not *how many*. Coverage is driven by the availability layer, as the main table already showed.
+- **Relevance-proxy caveat.** Descriptions contain the category and colour words that D12 relevance is built from ("Turtle Check Men Navy Blue Shirt" -> Shirts / Navy Blue), so text-heavy alpha is favoured by construction. Text only still loses to fusion, so the leak does not decide the result, but it is a limitation to state in the report.
+- **ILD across this sweep is measured in the alpha=0.5 space**, not each row's own space. The higher ILD at alpha=0 (0.226) partly reflects that mismatch, so do not read it as "image-only is more diverse".
+- **alpha=1.0 latency mean 20.1 ms > p95 12.4 ms** means one large outlier (probably the index rebuild or GC). It is noise, not a property of text-only retrieval. #15 measures latency properly with repeats.
+- **This does not settle D3's modality-gap trigger.** All queries here are item-to-item. The text-query vs item-query check is #18.
