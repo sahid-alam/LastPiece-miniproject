@@ -84,15 +84,52 @@ real data, 44419 items, 1000 steps; seed=42, k=5, n_candidates=50, max_candidate
 
 ## Substitution diagnostics
 
-Evidence that Stage C keeps lists full as stock depletes. Bucket the simulated
-session by how much stock remains.
+Evidence that Stage C keeps lists full as stock depletes, and the data for
+D18 (widening loop vs fetching once). Produced by
+`python scripts/eval_substitution.py`, which replays the main-comparison
+session and buckets it by how much stock remains.
 
-| Stock remaining | Mean items returned (ours) | Mean items returned (no substitution) | Mean widening rounds |
-|-----------------|---------------------------|---------------------------------------|----------------------|
-| 90-100% | | | |
-| 50-70% | | | |
-| 20-40% | | | |
-| under 20% | | | |
+### 2026-12-04 22:47 (real, D18 widening vs fetch once)
+
+real data, 44419 items, 1000 steps; seed=42, k=5, alpha=0.5, lambda=0.7, n_users=200, queries_per_user=5, deplete_fraction=0.9, encoder=patrickjohncyh/fashion-clip; sold items scored per D15; ILD in the same fused space
+
+| System | alpha | lambda | P@5 | Coverage | Gini | ILD | Sold shown % | Latency mean (ms) | Latency p95 (ms) | Short lists % |
+|---|---|---|---|---|---|---|---|---|---|---|
+| No over-fetch (depth 6) | 0.5 | 0.7 | 0.484 | 0.057 | 0.946 | 0.111 | 0.0 | 2.18 | 2.62 | 82.5 |
+| No widening (depth 50) | 0.5 | 0.7 | 0.850 | 0.100 | 0.909 | 0.157 | 0.0 | 2.30 | 2.72 | 1.9 |
+| Widening loop (50 to 500), current | 0.5 | 0.7 | 0.856 | 0.101 | 0.908 | 0.158 | 0.0 | 2.38 | 2.92 | 0.0 |
+| Fetch 500 once, MMR pool 50 | 0.5 | 0.7 | 0.852 | 0.101 | 0.908 | 0.163 | 0.0 | 2.82 | 3.35 | 0.0 |
+| Fetch 500 once, MMR pool 500 | 0.5 | 0.7 | 0.851 | 0.101 | 0.908 | 0.164 | 0.0 | 3.49 | 4.73 | 0.0 |
+
+By stock remaining:
+
+| System | Stock remaining | Queries | Mean items returned | Short lists % | Mean widening rounds | P@5 |
+|---|---|---|---|---|---|---|
+| No over-fetch (depth 6) | 80-100% | 223 | 4.48 | 41.7 | 0.00 | 0.805 |
+| No over-fetch (depth 6) | 60-80% | 222 | 3.41 | 82.9 | 0.00 | 0.618 |
+| No over-fetch (depth 6) | 40-60% | 222 | 2.42 | 98.2 | 0.00 | 0.430 |
+| No over-fetch (depth 6) | 20-40% | 222 | 1.51 | 98.6 | 0.00 | 0.259 |
+| No over-fetch (depth 6) | under 20% | 111 | 0.72 | 100.0 | 0.00 | 0.132 |
+| No widening (depth 50) | 80-100% | 223 | 5.00 | 0.0 | 0.00 | 0.890 |
+| No widening (depth 50) | 60-80% | 222 | 5.00 | 0.0 | 0.00 | 0.871 |
+| No widening (depth 50) | 40-60% | 222 | 5.00 | 0.0 | 0.00 | 0.846 |
+| No widening (depth 50) | 20-40% | 222 | 5.00 | 0.0 | 0.00 | 0.831 |
+| No widening (depth 50) | under 20% | 111 | 4.66 | 17.1 | 0.00 | 0.777 |
+| Widening loop (50 to 500), current | 80-100% | 223 | 5.00 | 0.0 | 0.00 | 0.890 |
+| Widening loop (50 to 500), current | 60-80% | 222 | 5.00 | 0.0 | 0.00 | 0.871 |
+| Widening loop (50 to 500), current | 40-60% | 222 | 5.00 | 0.0 | 0.00 | 0.846 |
+| Widening loop (50 to 500), current | 20-40% | 222 | 5.00 | 0.0 | 0.00 | 0.831 |
+| Widening loop (50 to 500), current | under 20% | 111 | 5.00 | 0.0 | 0.19 | 0.827 |
+| Fetch 500 once, MMR pool 50 | 80-100% | 223 | 5.00 | 0.0 | 0.00 | 0.890 |
+| Fetch 500 once, MMR pool 50 | 60-80% | 222 | 5.00 | 0.0 | 0.00 | 0.872 |
+| Fetch 500 once, MMR pool 50 | 40-60% | 222 | 5.00 | 0.0 | 0.00 | 0.844 |
+| Fetch 500 once, MMR pool 50 | 20-40% | 222 | 5.00 | 0.0 | 0.00 | 0.830 |
+| Fetch 500 once, MMR pool 50 | under 20% | 111 | 5.00 | 0.0 | 0.00 | 0.798 |
+| Fetch 500 once, MMR pool 500 | 80-100% | 223 | 5.00 | 0.0 | 0.00 | 0.890 |
+| Fetch 500 once, MMR pool 500 | 60-80% | 222 | 5.00 | 0.0 | 0.00 | 0.870 |
+| Fetch 500 once, MMR pool 500 | 40-60% | 222 | 5.00 | 0.0 | 0.00 | 0.841 |
+| Fetch 500 once, MMR pool 500 | 20-40% | 222 | 5.00 | 0.0 | 0.00 | 0.829 |
+| Fetch 500 once, MMR pool 500 | under 20% | 111 | 5.00 | 0.0 | 0.00 | 0.796 |
 
 ## Latency
 
@@ -120,3 +157,12 @@ explain in the viva. Date each entry.
 - **MMR at lambda=0.7 is a small effect here:** ILD 0.131 -> 0.158, P@5 0.866 -> 0.856. The lambda sweep (#17) will show the full trade-off curve.
 - **Latency:** every system is far under the 1 s budget (p95 at most 13 ms for search + Stage C; a text query encode adds about 35 ms after warm-up). "Ours, MMR off" mean 5.4 ms vs "full" 2.4 ms is almost certainly warm-up/order noise, not MMR being faster. #15 measures this properly with repeats.
 - **Short lists:** 0% for ours even at 90% depletion. Substitution kept every list full, but the widening-round counts aren't recorded yet (see #17).
+
+**2026-12-04: substitution diagnostics and D18 (Sahid).**
+- **Setup:** `scripts/eval_substitution.py`, same session and config as the main comparison (seed 42, alpha 0.5, lambda 0.7). One seed only.
+- **Over-fetching is what keeps lists full.** Fetching only k+1 gives short lists 82.5% of the time and P@5 0.484. Depth 50 alone fixes almost all of it (1.9% short lists, P@5 0.850).
+- **Widening only matters at the end, and there it matters.** Below 20% stock, depth 50 without widening gives 17.1% short lists and P@5 0.777. The loop gives 0% and 0.827, with 0.19 widening rounds per query on average. Above 20% stock it never widens, so the loop costs nothing there.
+- **Fetching 500 once is no better.** It keeps lists full too, but P@5 is lower: 0.852 with an MMR pool of 50 and 0.851 with all 500, against 0.856 for the loop. It is also slower (mean 2.82 and 3.49 ms vs 2.38 ms). ILD is slightly higher (0.163-0.164 vs 0.158).
+- **The gap is significant in the depleted state on this session.** Paired over the same queries, loop minus fetch-once (pool 50) P@5 is +0.029 below 20% stock (95% bootstrap CI +0.013 to +0.047, 20 of 111 queries differ) and +0.004 overall (CI +0.001 to +0.006).
+- **Why the loop wins late:** when most stock has sold, the loop hands MMR only the few survivors from the top 50, which are all close to the query. Fetching once hands MMR survivors from as deep as rank 500, so MMR trades relevance for variety. The loop therefore shrinks MMR's pool as stock runs out, without a separate setting.
+- **This contradicts the #15 recommendation to drop the loop.** That was a timing-only judgement; with quality measured, the loop is both more accurate and faster.

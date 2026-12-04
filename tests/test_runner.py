@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from src.eval.runner import content_only, ours, replay
+from src.eval.runner import StepRecord, bucket_by_stock, content_only, fetch_once, ours, replay
 from src.eval.simulation import Step
 from src.index.stock import Stock
 
@@ -126,3 +126,88 @@ def test_after_step_hook_sees_only_the_past(ids, index):
     system.after_step = lambda st: order.append(f"learn {st.query_id}")
     run([Step("u0", "far", ()), Step("u0", "mid", ())], ids, system, index)
     assert order == ["serve far", "learn far", "serve mid", "learn mid"]
+
+
+def test_widening_rounds_recorded_for_ours_and_zero_for_baselines(ids, index):
+    """Selling the whole near cluster forces ours to widen past depth 3."""
+    sold = ("dup_a", "dup_b", "dup_c", "near")
+    steps = [Step("u0", "far", sold), Step("u0", "dup_a", ())]
+    widen = run(steps, ids, ours(index, 1.0, K, 3, len(ids)), index)
+    assert widen.steps[0].n_widening_rounds == 0  # full stock: depth 3 is plenty
+    assert widen.steps[1].n_widening_rounds >= 1
+    assert len(widen.steps[1].shown) == K
+    base = run(steps, ids, content_only(index, K), index)
+    assert all(s.n_widening_rounds == 0 for s in base.steps)
+
+
+def test_no_widening_arm_returns_short_list(ids, index):
+    """n_candidates == max_candidates switches C2 off: the depleted query
+    gets a short list where the widening arm stays full."""
+    steps = [Step("u0", "far", ("dup_a", "dup_b", "dup_c", "near")), Step("u0", "dup_a", ())]
+    no_widen = run(steps, ids, ours(index, 1.0, K, 3, 3), index)
+    assert len(no_widen.steps[1].shown) < K
+    assert no_widen.steps[1].n_widening_rounds == 0
+
+
+def test_per_step_precision_matches_aggregate(ids, index):
+    steps = [Step("u0", "far", ()), Step("u0", "far", ())]
+    r = run(steps, ids, fixed(["near", "mid"], ["near", "dup_a"]), index, relevant={"near", "mid"})
+    assert [s.precision for s in r.steps] == pytest.approx([1.0, 0.5])
+    assert r.precision_at_k == pytest.approx(np.mean([s.precision for s in r.steps]))
+
+
+def _rec(stock: float, n_shown: int, rounds: int = 0, precision: float = 0.0) -> StepRecord:
+    return StepRecord("q", tuple(f"i{j}" for j in range(n_shown)), 0, stock, 1.0, precision, rounds)
+
+
+def test_bucket_by_stock_hand_checked():
+    records = [
+        _rec(1.0, 2), _rec(0.85, 2, precision=1.0),     # 80-100%
+        _rec(0.5, 1, rounds=1), _rec(0.79, 2, rounds=3),  # 40-80%
+        _rec(0.1, 0, rounds=2),                          # under 40%
+    ]
+    b = bucket_by_stock(records, [0.4, 0.8], k=2)  # unsorted edges accepted
+    assert [x.label for x in b] == ["80-100%", "40-80%", "under 40%"]
+    assert [x.n_queries for x in b] == [2, 2, 1]
+    assert b[0].precision_at_k == pytest.approx(0.5)
+    assert b[1].mean_items_returned == pytest.approx(1.5)
+    assert b[1].short_list_rate == pytest.approx(0.5)
+    assert b[1].mean_widening_rounds == pytest.approx(2.0)
+    assert b[2].short_list_rate == pytest.approx(1.0)
+
+
+def test_bucket_edges_are_half_open_and_empty_buckets_dropped():
+    b = bucket_by_stock([_rec(0.8, 2), _rec(0.1, 2)], [0.8, 0.5], k=2)
+    assert [(x.label, x.n_queries) for x in b] == [("80-100%", 1), ("under 50%", 1)]
+
+
+def test_bucket_by_stock_empty():
+    assert bucket_by_stock([], [0.5], k=5) == []
+
+
+def test_fetch_once_skips_sold_and_query_item_and_never_widens(ids, index):
+    stock = Stock(ids)
+    stock.mark_sold("dup_b")
+    out = fetch_once(index, 0.7, K, pool_size=2, depth=len(ids))("dup_a", stock)
+    # Survivors in order: dup_c, near, mid, far; the pool keeps the first two.
+    assert set(out.item_ids) == {"dup_c", "near"}
+    assert out.n_widening_rounds == 0 and not out.short_result
+
+
+def test_fetch_once_pool_caps_what_mmr_sees(ids, index):
+    """pool_size below k gives a short list even with stock left: the cap is real."""
+    out = fetch_once(index, 0.7, K, pool_size=1, depth=len(ids))("dup_a", Stock(ids))
+    assert out.item_ids == ["dup_b"]
+    assert out.short_result
+
+
+def test_fetch_once_matches_ours_when_mmr_is_off(ids, index):
+    """lambda=1 is plain similarity order, so any pool holding the top-k
+    survivors gives the same list as the widening loop."""
+    stock = Stock(ids)
+    for sold in ("dup_b", "dup_c", "near"):
+        stock.mark_sold(sold)
+    loop = ours(index, 1.0, K, 3, len(ids))("dup_a", stock)
+    once = fetch_once(index, 1.0, K, pool_size=len(ids), depth=len(ids))("dup_a", stock)
+    assert loop.item_ids == once.item_ids == ["mid", "far"]
+    assert loop.n_widening_rounds > 0
