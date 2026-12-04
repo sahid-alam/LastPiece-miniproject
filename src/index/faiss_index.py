@@ -32,6 +32,10 @@ from src.encoders.fusion import fuse_batch
 
 __all__ = ["VectorIndex"]
 
+# Rows reserved per growth step in add(). New listings arrive one at a time in
+# the demo; 1024 spare rows (2 MB) means one copy per thousand listings.
+_ADD_HEADROOM = 1024
+
 
 def _import_faiss():
     """Import faiss so it can live in the same process as torch on macOS.
@@ -75,6 +79,7 @@ class VectorIndex:
         self._item_ids: list[str] = []
         self._pos: dict[str, int] = {}
         self._vectors: np.ndarray | None = None
+        self._buffer: np.ndarray | None = None  # spare rows for add(); _vectors is a view
 
     def build(self, vectors: np.ndarray, item_ids: Sequence[str]) -> None:
         """Build from fused vectors, shape (n, dim), aligned with item_ids.
@@ -102,6 +107,7 @@ class VectorIndex:
         self._item_ids = list(item_ids)
         self._pos = pos
         self._vectors = vectors
+        self._buffer = None
 
     def search(
         self,
@@ -150,8 +156,16 @@ class VectorIndex:
         if clash or len(set(item_ids)) != len(item_ids):
             raise ValueError(f"duplicate item IDs: {clash or list(item_ids)}")
         start = len(self._item_ids)
+        end = start + len(item_ids)
+        # Grow the vector store in blocks: copying all ~90 MB on every listing
+        # took seconds on a laptop under memory pressure.
+        if self._buffer is None or end > self._buffer.shape[0]:
+            grown = np.empty((end + _ADD_HEADROOM, self.dim), dtype=np.float32)
+            grown[:start] = self._vectors
+            self._buffer = grown
+        self._buffer[start:end] = vectors
         self._index.add(vectors)
-        self._vectors = np.concatenate([self._vectors, vectors])
+        self._vectors = self._buffer[:end]
         for offset, iid in enumerate(item_ids):
             self._pos[iid] = start + offset
             self._item_ids.append(iid)

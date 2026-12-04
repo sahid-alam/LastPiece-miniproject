@@ -135,6 +135,19 @@ class Catalogue:
         for it in self.items.values():
             self._index_attrs(it)
 
+    def warm_up(self) -> None:
+        """Run one text encode, one image encode and one search at startup.
+        The first call into torch and FAISS pays one-off setup (about 2.5 s on
+        an M1); without this, the first shopper's search would show it."""
+        from PIL import Image
+
+        with self._lock:
+            q = self.index.get_vector(next(iter(self.items)))
+            self.index.search(q, self.s.n_candidates)
+            if self.encoder is not None:
+                self.encoder.encode_texts(["warm up"])
+                self.encoder.encode_images([Image.new("RGB", (60, 80), "white")])
+
     # ------------------------------------------------------------------ reads
 
     def public(self, item_id: str) -> dict:

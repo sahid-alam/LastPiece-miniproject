@@ -16,6 +16,15 @@ From the repo root:
 
 First time: `cd web && npm install` (Node 20+).
 
+**Two screens.** Open the shop on a phone on the same Wi-Fi at the address
+`run_demo.sh` prints, buy something there, and watch it vanish on the laptop.
+Use `--prod` for this: the dev server blocks requests from other devices
+unless their address is added to `allowedDevOrigins` in `next.config.ts`.
+
+**Before presenting.** Restart the laptop and close other apps. FashionCLIP
+needs its memory resident: on a machine deep in swap, a search that normally
+takes 60-230 ms took up to 14 s in testing.
+
 ## Pages
 
 | Route | What it shows |

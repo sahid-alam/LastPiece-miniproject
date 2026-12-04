@@ -319,8 +319,10 @@ product, Sell and Insights pages. Every result list still comes from
 **Why.** The demo has to show the three claims, not only state them: a sold
 piece disappears from every screen, a brand-new listing is recommendable at
 once, and unseen pieces get shown. A shop that two devices can use at once
-shows all three. Streamlit reruns per user and holds state per session, so it
-cannot share one stock between screens.
+shows all three. Streamlit could share one stock through `st.cache_resource`,
+but its whole-page reruns and fixed widget set make a believable shop slow to
+build and slow to use. The team chose a web front end so the demo looks and
+behaves like a real marketplace; the API keeps that choice away from `src/`.
 
 **Trade-offs we accept.**
 - **Node 20+ becomes a demo requirement**, as do `fastapi`, `uvicorn` and

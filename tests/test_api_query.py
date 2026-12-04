@@ -66,3 +66,15 @@ def test_brand_needs_enough_listings(vocab):
 def test_free_text_has_no_filters(vocab):
     p = parse(vocab, "something for a beach wedding")
     assert p.filters == {} and p.corrected == "something for a beach wedding"
+
+
+def test_unknown_real_words_are_not_rewritten_into_others():
+    """"chunky" is not in this catalogue; it must not become "hunk"."""
+    v = QueryVocabulary(RECORDS + [dict(title="Hunk Men Black Vest", category="Vests", colour="Black")], 2)
+    assert v.parse("chunky sneakers", 0.8, 3).corrections == ()
+
+
+def test_brand_that_is_an_everyday_word_is_not_a_filter():
+    recs = RECORDS + [dict(title=f"Denim Men Blue Jeans {i}", category="Jeans", colour="Blue", brand="Denim", gender="Men") for i in range(2)]
+    recs += [dict(title=f"Levis Men Blue Denim Jacket {i}", category="Jackets", colour="Blue", brand="Levis", gender="Men") for i in range(5)]
+    assert "brand" not in QueryVocabulary(recs, 2).parse("denim jacket", 0.8, 3).filters

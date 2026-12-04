@@ -41,12 +41,12 @@ export function Header() {
             </Suspense>
           </div>
         )}
-        <p className="ml-auto text-sm text-mute tabular-nums" aria-live="polite">
+        <p className="ml-auto text-sm text-mute" aria-live="polite">
           {offline ? (
             <span className="text-stamp">Shop server offline</span>
           ) : stats ? (
             <>
-              <span className="font-semibold text-ink">{stats.n_available.toLocaleString()}</span>
+              <span className="font-semibold text-ink tabular-nums">{stats.n_available.toLocaleString()}</span>
               {` pieces for sale${stats.n_sold > 0 ? `, ${stats.n_sold.toLocaleString()} sold` : ""}`}
             </>
           ) : (

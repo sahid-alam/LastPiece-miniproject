@@ -34,7 +34,9 @@ until curl -sf "http://127.0.0.1:${API_PORT}/api/stats" >/dev/null; do
   kill -0 $API_PID 2>/dev/null || { echo "The API failed to start; see the log above." >&2; exit 1; }
   sleep 1
 done
+LAN_IP="$(ipconfig getifaddr en0 2>/dev/null || hostname -I 2>/dev/null | awk '{print $1}' || true)"
 echo "API ready. Shop: http://localhost:3000"
+[ -n "$LAN_IP" ] && echo "On a phone on the same Wi-Fi (use --prod): http://${LAN_IP}:3000"
 
 cd web
 if [ "$PROD" = 1 ]; then

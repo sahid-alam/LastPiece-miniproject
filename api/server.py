@@ -82,6 +82,7 @@ def build_catalogue(cfg: dict, mode: str) -> Catalogue:
 async def lifespan(app: FastAPI):
     cfg = yaml.safe_load((ROOT / os.environ.get("LASTPIECE_CONFIG", "config.yaml")).read_text())
     app.state.cat = build_catalogue(cfg, os.environ.get("DATA_MODE", "auto"))
+    app.state.cat.warm_up()
     yield
 
 

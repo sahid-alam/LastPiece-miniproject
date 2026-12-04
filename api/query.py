@@ -51,6 +51,10 @@ _CATEGORY_SYNONYMS = {
 }
 
 _MAX_PHRASE_WORDS = 4
+# Corrections within this much similarity of the best match count as a tie,
+# and the word the catalogue uses most wins: "shrit" -> "shirt" (thousands of
+# titles), not "shrt" (an abbreviation in a handful).
+_TIE_BAND = 0.1
 
 
 def tokenize(text: str) -> list[str]:
@@ -105,7 +109,17 @@ class QueryVocabulary:
             if r.get("brand"):
                 brand_counts[r["brand"]] += 1
             words.update(tokenize(r.get("title", "")))
-        values["brand"] = {b for b, n in brand_counts.items() if n >= brand_min_items}
+        # A one-word brand that is also an everyday word ("Denim", "Basics")
+        # would turn "denim jacket" into a brand filter. Keep it only if most
+        # titles using the word are that brand's own.
+        word_in_titles: Counter[str] = Counter()
+        for r in records:
+            word_in_titles.update(set(tokenize(r.get("title", ""))))
+        values["brand"] = {
+            b for b, n in brand_counts.items()
+            if n >= brand_min_items
+            and (len(tokenize(b)) > 1 or word_in_titles[tokenize(b)[0]] <= 2 * n)
+        }
 
         # phrase -> (field, values); first writer wins, so fill strongest field first.
         self.phrases: dict[str, tuple[str, tuple[str, ...]]] = {}
@@ -154,16 +168,20 @@ class QueryVocabulary:
         Only words the catalogue has never seen are touched, so a real but
         rare word ("kurta", "jhumka") is never "fixed" into a common one.
         Among near-equal matches the more frequent word wins: "shrit" ->
-        "shirt", not "shrift".
+        "shirt", not "shrift". Candidates keep the first letter and are at most
+        one letter longer or shorter: real typos rarely change either, and
+        without that rule "chunky" became "hunk".
         """
         if token in self.word_freq or len(token) < min_length or not token.isalpha():
             return token
-        pool = [w for n in range(len(token) - 2, len(token) + 3) for w in self._by_length.get(n, ())]
+        pool = [w for n in range(len(token) - 1, len(token) + 2)
+                for w in self._by_length.get(n, ()) if w[0] == token[0]]
         best = difflib.get_close_matches(token, pool, n=5, cutoff=cutoff)
         if not best:
             return token
-        score = lambda w: round(difflib.SequenceMatcher(None, token, w).ratio(), 2)  # noqa: E731
-        return max(best, key=lambda w: (score(w), self.word_freq[w]))
+        scores = {w: difflib.SequenceMatcher(None, token, w).ratio() for w in best}
+        top = max(scores.values())
+        return max((w for w in best if scores[w] >= top - _TIE_BAND), key=lambda w: (self.word_freq[w], scores[w]))
 
     def parse(self, query: str, cutoff: float, min_length: int, fix_typos: bool = True) -> ParsedQuery:
         """Fix typos (unless the shopper asked for the exact words), then read

@@ -159,3 +159,12 @@ def test_stock_list_item_makes_new_listing_available():
     stock = Stock(["a"])
     stock.list_item("b")
     assert stock.is_available("b") and stock.n_available() == 2
+
+
+def test_repeated_adds_keep_every_vector_and_search_sees_them(index, vecs):
+    for n in range(5):
+        index.add(vecs[n][None, :] * -1.0, [f"neg{n}"])
+    for n in range(5):
+        assert np.allclose(index.get_vector(f"neg{n}"), -vecs[n])
+        assert index.search(-vecs[n], 1)[0] == [f"neg{n}"]
+    assert np.allclose(index.get_vector("i3"), vecs[3])  # originals intact after growth
