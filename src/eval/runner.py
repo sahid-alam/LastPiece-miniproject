@@ -25,6 +25,7 @@ import numpy as np
 
 from src.index.stock import Stock
 from src.rerank.availability import RerankResult, rerank_with_availability
+from src.rerank.mmr import mmr_select
 
 from .metrics import (
     catalogue_coverage,
@@ -42,6 +43,7 @@ __all__ = [
     "bucket_by_stock",
     "replay",
     "ours",
+    "fetch_once",
     "content_only",
 ]
 
@@ -197,6 +199,40 @@ def ours(
             max_candidates=max_candidates,
             lambda_=lambda_,
             exclude_ids=[query_id],
+        )
+
+    return system
+
+
+def fetch_once(
+    index: SearchIndex,
+    lambda_: float,
+    k: int,
+    pool_size: int,
+    depth: int,
+) -> System:
+    """D18's loop-free alternative to C2: search `depth` deep once, drop sold
+    items and the query item, then hand the first `pool_size` survivors to MMR.
+
+    pool_size == n_candidates keeps MMR's pool the size the loop gives it on
+    a full catalogue; pool_size == depth gives MMR every survivor. These are
+    the two "just fetch 500" readings, and they can rank differently. Lives
+    here as an experiment arm, not in src/rerank, until D18 is decided."""
+
+    def system(query_id: str, stock: Stock) -> RerankResult:
+        q = index.get_vector(query_id)
+        ids, vecs, scores = index.search(q, depth)
+        keep = [
+            i for i, iid in enumerate(ids)
+            if iid != query_id and stock.is_available(iid)
+        ][:pool_size]
+        chosen = mmr_select(q, vecs[keep], k=k, lambda_=lambda_)
+        return RerankResult(
+            item_ids=[ids[keep[c]] for c in chosen],
+            scores=[float(scores[keep[c]]) for c in chosen],
+            n_retrieved=len(ids),
+            final_candidate_depth=depth,
+            short_result=len(chosen) < k,
         )
 
     return system

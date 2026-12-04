@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from src.eval.runner import StepRecord, bucket_by_stock, content_only, ours, replay
+from src.eval.runner import StepRecord, bucket_by_stock, content_only, fetch_once, ours, replay
 from src.eval.simulation import Step
 from src.index.stock import Stock
 
@@ -183,3 +183,31 @@ def test_bucket_edges_are_half_open_and_empty_buckets_dropped():
 
 def test_bucket_by_stock_empty():
     assert bucket_by_stock([], [0.5], k=5) == []
+
+
+def test_fetch_once_skips_sold_and_query_item_and_never_widens(ids, index):
+    stock = Stock(ids)
+    stock.mark_sold("dup_b")
+    out = fetch_once(index, 0.7, K, pool_size=2, depth=len(ids))("dup_a", stock)
+    # Survivors in order: dup_c, near, mid, far; the pool keeps the first two.
+    assert set(out.item_ids) == {"dup_c", "near"}
+    assert out.n_widening_rounds == 0 and not out.short_result
+
+
+def test_fetch_once_pool_caps_what_mmr_sees(ids, index):
+    """pool_size below k gives a short list even with stock left: the cap is real."""
+    out = fetch_once(index, 0.7, K, pool_size=1, depth=len(ids))("dup_a", Stock(ids))
+    assert out.item_ids == ["dup_b"]
+    assert out.short_result
+
+
+def test_fetch_once_matches_ours_when_mmr_is_off(ids, index):
+    """lambda=1 is plain similarity order, so any pool holding the top-k
+    survivors gives the same list as the widening loop."""
+    stock = Stock(ids)
+    for sold in ("dup_b", "dup_c", "near"):
+        stock.mark_sold(sold)
+    loop = ours(index, 1.0, K, 3, len(ids))("dup_a", stock)
+    once = fetch_once(index, 1.0, K, pool_size=len(ids), depth=len(ids))("dup_a", stock)
+    assert loop.item_ids == once.item_ids == ["mid", "far"]
+    assert loop.n_widening_rounds > 0
