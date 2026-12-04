@@ -13,6 +13,11 @@ faiss-cpu>=1.7.4
 
 # Demo
 streamlit>=1.31
+# Demo shop API (api/): serves the same pipeline to the Next.js front end in web/.
+# uvicorn and python-multipart come with it. Not needed for experiments or tests.
+fastapi>=0.115
+uvicorn>=0.30
+python-multipart>=0.0.9
 
 # Plots for the report
 matplotlib>=3.8

@@ -49,3 +49,12 @@ evaluation:
     # D12: same category + at least N matching secondary attributes
     secondary_attributes: [colour, usage]
     min_secondary_matches: 1
+
+demo:
+  # The demo shop (api/ + web/, DECISIONS D19). Demo-only behaviour: none of
+  # these settings affect anything measured in docs/EXPERIMENTS.md.
+  typo_cutoff: 0.8          # difflib similarity a word needs before it is corrected
+  typo_min_length: 3        # shorter unknown words are left alone
+  brand_min_items: 3        # a brand needs this many listings to become a filter
+  feed_size: 24             # items per home-feed row and per browse page
+  uploads_dir: data/uploads # photos from the Sell page; gitignored, never in data/processed

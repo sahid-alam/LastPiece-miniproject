@@ -10,9 +10,9 @@ Design notes:
   - FAISS speaks row positions; the rest of this codebase speaks string item
     IDs. Translation happens here and nowhere else. Never let a row index
     escape this module.
-  - The index is immutable between catalogue builds. Availability changes go to
-    the stock table (src/index/stock.py), never to the index. See
-    docs/DECISIONS.md D4.
+  - Availability changes go to the stock table (src/index/stock.py), never to
+    the index. See docs/DECISIONS.md D4. The only mutation is add(), for a
+    brand-new listing (the demo's Sell page); it is in memory only.
   - Nothing FAISS-specific is saved to disk. scripts/encode_catalogue.py saves
     raw image and text embeddings; from_embeddings() fuses at the requested
     alpha and builds the flat index in well under a second. One code path for
@@ -131,6 +131,54 @@ class VectorIndex:
         keep = idx >= 0  # FAISS pads with -1 when it has fewer results
         idx, scores = idx[keep], scores[keep]
         return [self._item_ids[i] for i in idx], self._vectors[idx], scores
+
+    def add(self, vectors: np.ndarray, item_ids: Sequence[str]) -> None:
+        """Append newly listed items without rebuilding.
+
+        This is the zero-cold-start claim in code: a new listing is one
+        encode plus one append, and it is recommendable on the next query.
+        Selling still never touches the index (D4); only listing does.
+        Nothing is written to disk, so a restart returns to the catalogue the
+        experiments were run on.
+        """
+        if self._index is None:
+            raise RuntimeError("index is empty; call build() first")
+        vectors = np.ascontiguousarray(np.atleast_2d(vectors), dtype=np.float32)
+        if vectors.shape != (len(item_ids), self.dim):
+            raise ValueError(f"expected shape ({len(item_ids)}, {self.dim}), got {vectors.shape}")
+        clash = [i for i in item_ids if i in self._pos]
+        if clash or len(set(item_ids)) != len(item_ids):
+            raise ValueError(f"duplicate item IDs: {clash or list(item_ids)}")
+        start = len(self._item_ids)
+        self._index.add(vectors)
+        self._vectors = np.concatenate([self._vectors, vectors])
+        for offset, iid in enumerate(item_ids):
+            self._pos[iid] = start + offset
+            self._item_ids.append(iid)
+
+    def search_within(
+        self,
+        query_vec: np.ndarray,
+        depth: int,
+        item_ids: Sequence[str],
+    ) -> tuple[list[str], np.ndarray, np.ndarray]:
+        """Exact search restricted to `item_ids`, same return shape as search().
+
+        For attribute filters ("red", "women", "kurtas"). Filtering FAISS
+        output instead would return fewer than `depth` rows, which the C2
+        widening loop reads as "catalogue exhausted". Scoring the allowed rows
+        directly keeps depth honest; a numpy matmul over a filtered subset of
+        44k rows costs about a millisecond.
+        """
+        rows = np.fromiter((self._pos[i] for i in item_ids if i in self._pos), dtype=np.int64)
+        depth = min(int(depth), rows.size)
+        if depth <= 0:
+            return [], self._vectors[:0], np.empty(0, dtype=np.float32)
+        scores = self._vectors[rows] @ np.asarray(query_vec, dtype=np.float32).ravel()
+        top = np.argpartition(-scores, depth - 1)[:depth]
+        top = top[np.argsort(-scores[top], kind="stable")]
+        picked = rows[top]
+        return [self._item_ids[i] for i in picked], self._vectors[picked], scores[top]
 
     def get_vector(self, item_id: str) -> np.ndarray:
         """Fetch one item's stored vector, shape (dim,).

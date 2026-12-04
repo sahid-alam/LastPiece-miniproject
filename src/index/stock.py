@@ -38,6 +38,15 @@ class Stock:
         is a no-op."""
         self._available.discard(item_id)
 
+    def list_item(self, item_id: str) -> None:
+        """Put a brand-new listing up for sale.
+
+        Not a restock: callers must pass an ID that has never existed. A sold
+        ID would come back to life, which single-unit inventory forbids, so
+        the caller (the demo API) mints fresh IDs for every listing.
+        """
+        self._available.add(item_id)
+
     def available_ids(self) -> set[str]:
         return set(self._available)
 
