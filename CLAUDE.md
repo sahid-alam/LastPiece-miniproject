@@ -92,7 +92,9 @@ src/index/       FAISS build + search, stock set
 src/rerank/      MMR and the availability pipeline   <- the contribution
 src/baselines/   item-based CF (content-only = index at alpha 0/1)
 src/eval/        metrics, session simulation
-app/             Streamlit demo
+app/             Streamlit demo (fallback)
+api/             demo shop API: FastAPI over Stage C (D19)
+web/             demo shop front end: Next.js (D19); ./run_demo.sh starts both
 scripts/         CLI entry points (encode, evaluate)
 tests/           pytest
 docs/            decisions, future work, experiment log

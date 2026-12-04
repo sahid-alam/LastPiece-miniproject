@@ -30,7 +30,7 @@ class FakeEncoder:
 
 def settings(tmp_path, **kw) -> Settings:
     base = dict(k=3, n_candidates=6, max_candidates=24, alpha=0.5, lambda_=0.7, seed=0,
-                typo_cutoff=0.8, typo_min_length=3, brand_min_items=2, feed_size=4,
+                typo_cutoff=0.8, typo_min_length=3, brand_min_items=2, feed_size=4, results_k=3,
                 uploads_dir=tmp_path / "uploads")
     return Settings(**{**base, **kw})
 
@@ -141,3 +141,7 @@ def test_reset_puts_everything_back(cat):
     cat.buy("i2")
     cat.reset()
     assert cat.item("i2")["available"] and cat.stats()["n_shown"] == 0
+
+
+def test_exact_search_skips_typo_correction(cat):
+    assert cat.search_text("red dres", exact=True)["query"]["corrections"] == []

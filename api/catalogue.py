@@ -70,6 +70,7 @@ class Settings:
     typo_min_length: int
     brand_min_items: int
     feed_size: int
+    results_k: int
     uploads_dir: Path
 
     @classmethod
@@ -86,6 +87,7 @@ class Settings:
             typo_min_length=d["typo_min_length"],
             brand_min_items=d["brand_min_items"],
             feed_size=d["feed_size"],
+            results_k=d["results_k"],
             uploads_dir=root / d["uploads_dir"],
         )
 
@@ -240,21 +242,25 @@ class Catalogue:
             return self._recommend(self.index.get_vector(item_id), exclude=[item_id],
                                    scope=None, lambda_=lambda_, encode_ms=0.0)
 
-    def search_text(self, query: str, drop: Sequence[str] = (), lambda_: float | None = None) -> dict:
+    def search_text(self, query: str, drop: Sequence[str] = (), lambda_: float | None = None,
+                    exact: bool = False) -> dict:
+        """exact=True searches the words as typed: the shopper's override when
+        a typo correction guessed wrong."""
         with self._lock:
             if not query.strip():
                 raise BadRequest("empty query")
-            parsed = self.vocab.parse(query, self.s.typo_cutoff, self.s.typo_min_length)
+            parsed = self.vocab.parse(query, self.s.typo_cutoff, self.s.typo_min_length, fix_typos=not exact)
             if not tokenize(parsed.corrected):
                 raise BadRequest("query has no words to search for")
             filters = {f: v for f, v in parsed.filters.items() if f not in set(drop)}
-            scope, relaxed = self._scope(filters)
+            scope, relaxed = self._scope(filters, self.s.results_k)
             if self.encoder is None:
                 raise BadRequest("text search needs FashionCLIP; start the API with real data")
             t0 = time.perf_counter()
             vec = self.encoder.encode_texts([parsed.corrected])[0]
             encode_ms = (time.perf_counter() - t0) * 1000
-            out = self._recommend(vec, exclude=[], scope=scope, lambda_=lambda_, encode_ms=encode_ms)
+            out = self._recommend(vec, exclude=[], scope=scope, lambda_=lambda_, encode_ms=encode_ms,
+                                  k=self.s.results_k)
             out["query"] = _parsed_json(parsed, filters, relaxed, drop)
             return out
 
@@ -268,7 +274,8 @@ class Catalogue:
             encode_ms = (time.perf_counter() - t0) * 1000
             if not np.any(vec):
                 raise BadRequest("could not read that image")
-            return self._recommend(vec, exclude=[], scope=None, lambda_=lambda_, encode_ms=encode_ms)
+            return self._recommend(vec, exclude=[], scope=None, lambda_=lambda_, encode_ms=encode_ms,
+                                   k=self.s.results_k)
 
     def compare(self, item_id: str) -> dict:
         """Plain nearest neighbours next to Stage C, for the same item. The
@@ -350,17 +357,18 @@ class Catalogue:
             if v:
                 self._by_value[f][v].add(it.item_id)
 
-    def _scope(self, filters: dict[str, tuple[str, ...]]) -> tuple[list[str] | None, list[str]]:
+    def _scope(self, filters: dict[str, tuple[str, ...]], need: int) -> tuple[list[str] | None, list[str]]:
         """Items the filters allow, relaxing the weakest filter until at least
         k of them are still for sale. Returns (scope or None for everything,
-        fields dropped). A filter that empties the shop is worse than none."""
+        fields dropped). A filter that empties the shop is worse than none.
+        `need` is the page size, so a filter never leaves a half-empty page."""
         active = dict(filters)
         relaxed: list[str] = []
         while active:
             sets = [set().union(*(self._by_value[f].get(v, set()) for v in vals))
                     for f, vals in active.items()]
             scope = set.intersection(*sets)
-            if sum(1 for i in scope if self.stock.is_available(i)) >= self.s.k:
+            if sum(1 for i in scope if self.stock.is_available(i)) >= need:
                 return sorted(scope), relaxed
             weakest = max(active, key=FIELDS.index)
             relaxed.append(weakest)
@@ -368,7 +376,10 @@ class Catalogue:
         return None, relaxed
 
     def _recommend(self, query_vec: np.ndarray, exclude: list[str], scope: list[str] | None,
-                   lambda_: float | None, encode_ms: float) -> dict:
+                   lambda_: float | None, encode_ms: float, k: int | None = None) -> dict:
+        """Stage C, unchanged. k defaults to the evaluated retrieval.k (product
+        pages); search pages pass demo.results_k so a shop page is not five items."""
+        k = self.s.k if k is None else k
         lam = self.s.lambda_ if lambda_ is None else float(lambda_)
         if not 0.0 <= lam <= 1.0:
             raise BadRequest("lambda must be between 0 and 1")
@@ -384,7 +395,7 @@ class Catalogue:
 
         def run(l: float, retrieve) -> RerankResult:
             return rerank_with_availability(
-                query_vec=query_vec, retrieve_fn=retrieve, stock=self.stock, k=self.s.k,
+                query_vec=query_vec, retrieve_fn=retrieve, stock=self.stock, k=k,
                 n_candidates=self.s.n_candidates, max_candidates=self.s.max_candidates,
                 lambda_=l, exclude_ids=exclude)
 
@@ -410,7 +421,7 @@ class Catalogue:
                 "final_depth": result.final_candidate_depth,
                 "diversity_swaps": swaps,
                 "short_result": result.short_result,
-                "k": self.s.k,
+                "k": k,
                 "lambda": lam,
             },
         }

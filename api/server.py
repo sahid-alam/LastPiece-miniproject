@@ -1,8 +1,8 @@
 """HTTP API for the demo shop. Routes only; behaviour lives in api/catalogue.py.
 
 Usage (from the repo root):
-    .venv/bin/uvicorn api.server:app --port 8000          # real data if present
-    DATA_MODE=synthetic .venv/bin/uvicorn api.server:app  # 302 fake items, no model
+    .venv/bin/uvicorn api.server:app --port 8410          # real data if present
+    DATA_MODE=synthetic .venv/bin/uvicorn api.server:app --port 8410  # 302 fake items, no model
 
 Run ONE worker. Stock lives in this process's memory; two workers would be
 two shops that disagree about what is sold.
@@ -152,8 +152,9 @@ def buy(item_id: str):
 
 
 @app.get("/api/search")
-def search(q: str, drop: list[str] = Query(default=[]), lam: float | None = Query(None, alias="lambda")):
-    return _call(cat().search_text, q, drop, lam)
+def search(q: str, drop: list[str] = Query(default=[]), lam: float | None = Query(None, alias="lambda"),
+           exact: bool = False):
+    return _call(cat().search_text, q, drop, lam, exact)
 
 
 @app.post("/api/search/image")

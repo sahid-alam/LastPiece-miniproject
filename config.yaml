@@ -57,4 +57,5 @@ demo:
   typo_min_length: 3        # shorter unknown words are left alone
   brand_min_items: 3        # a brand needs this many listings to become a filter
   feed_size: 24             # items per home-feed row and per browse page
+  results_k: 12             # search page size; product-page recommendations keep retrieval.k
   uploads_dir: data/uploads # photos from the Sell page; gitignored, never in data/processed

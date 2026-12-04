@@ -165,10 +165,11 @@ class QueryVocabulary:
         score = lambda w: round(difflib.SequenceMatcher(None, token, w).ratio(), 2)  # noqa: E731
         return max(best, key=lambda w: (score(w), self.word_freq[w]))
 
-    def parse(self, query: str, cutoff: float, min_length: int) -> ParsedQuery:
-        """Fix typos, then read filters off the longest matching phrases."""
+    def parse(self, query: str, cutoff: float, min_length: int, fix_typos: bool = True) -> ParsedQuery:
+        """Fix typos (unless the shopper asked for the exact words), then read
+        filters off the longest matching phrases."""
         tokens = tokenize(query)
-        fixed = [self.correct(t, cutoff, min_length) for t in tokens]
+        fixed = [self.correct(t, cutoff, min_length) for t in tokens] if fix_typos else tokens
         corrections = tuple((t, f) for t, f in zip(tokens, fixed) if t != f)
 
         filters: dict[str, set[str]] = defaultdict(set)
