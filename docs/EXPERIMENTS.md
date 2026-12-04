@@ -100,13 +100,17 @@ Measured on an actual laptop, CPU only. Name the machine.
 
 | Machine | Catalogue size | Encode query (ms) | FAISS search (ms) | Stage C (ms) | Total (ms) |
 |---------|----------------|-------------------|-------------------|--------------|------------|
-| | | | | | |
+| Apple M1, 16 GB, macOS, CPU only | 44,419 | 30.95 (mean 36.93, p95 57.62) | 2.58 (mean 3.02, p95 5.94) | 0.23 (mean 0.32, p95 0.69) | 33.81 (mean 40.27, p95 61.52) |
+
+Cells are median (mean, p95) in ms. Encode is a text query (FashionCLIP, device cpu); an image query encodes in 53.14 (mean 60.70, p95 97.19) ms. Total = encode + search(50) + Stage C(pool 50).
 
 FAISS search at depth 50 vs 500 (decides D18):
 
 | Machine | depth 50 (ms) | depth 500 (ms) | Stage C, pool 50 (ms) | Stage C, pool 500 (ms) |
 |---------|---------------|----------------|-----------------------|------------------------|
-| | | | | |
+| Apple M1, 16 GB, macOS, CPU only | 2.58 (mean 3.02, p95 5.94) | 3.14 (mean 3.61, p95 5.66) | 0.23 (mean 0.32, p95 0.69) | 1.34 (mean 1.65, p95 2.82) |
+
+Stage C columns use a fixed precomputed pool and a full stock, so only C1 filter + C3 MMR is timed. Realistic depleted state (90% of the catalogue sold, seeded): the real widening loop including its searches takes 3.83 (mean 4.33, p95 7.89) ms with a mean of 0.42 widening rounds and 0 short lists. Reproduce with `python scripts/measure_latency.py --n-queries 100 --warmup 10 --repeats 3 --image-queries`.
 
 ## Observations
 
@@ -120,3 +124,9 @@ explain in the viva. Date each entry.
 - **MMR at lambda=0.7 is a small effect here:** ILD 0.131 -> 0.158, P@5 0.866 -> 0.856. The lambda sweep (#17) will show the full trade-off curve.
 - **Latency:** every system is far under the 1 s budget (p95 at most 13 ms for search + Stage C; a text query encode adds about 35 ms after warm-up). "Ours, MMR off" mean 5.4 ms vs "full" 2.4 ms is almost certainly warm-up/order noise, not MMR being faster. #15 measures this properly with repeats.
 - **Short lists:** 0% for ours even at 90% depletion. Substitution kept every list full, but the widening-round counts aren't recorded yet (see #17).
+
+**2026-12-03: latency (#15).**
+- **Setup:** Apple M1, 16 GB, macOS 27.3, Python 3.12.8, torch 2.14.1; FashionCLIP on CPU, FAISS single-threaded (why: docstring of `_import_faiss()` in `src/index/faiss_index.py`), 44,419 items, alpha=0.5, k=5, n_candidates=50, max_candidates=500, lambda=0.7, seed=42. `scripts/measure_latency.py`: 100 queries (item descriptions as text queries) after 10 warm-up queries, 3 repeats each, so 300 samples per component. Measured with the machine otherwise idle (the other Python jobs were finished before the run).
+- **Budget:** end-to-end median 33.8 ms, p95 61.5 ms, about 16x under the 1 s limit. Encoding the query is about 92% of the time; retrieval plus Stage C is under 3 ms at the median. Item-to-item queries skip the encoder entirely.
+- **D18 evidence:** depth 500 costs +0.56 ms over depth 50 on FAISS (2.58 -> 3.14) and a 500-item pool costs +1.1 ms in Stage C (0.23 -> 1.34, MMR is O(pool x k)). Fetching 500 on every query would add about 1.7 ms (roughly 5% of the 33.8 ms total). The widening loop it would replace averages 0.42 extra rounds at 90% depletion and costs 3.83 ms in total there, versus about 4.5 ms for always-500, so the two are within a millisecond and both negligible next to encoding. Timing alone therefore does not justify the loop. Note the 500-pool changes what MMR sees, so a simplification should also be checked on ILD/P@5 (not measured here). That check was done on 2026-12-04 and the loop was kept: see "Substitution diagnostics" and D18.
+- **Caveats:** single machine, FAISS pinned to one thread by design; the depleted state uses uniformly random sales, not the simulator's sales order.
