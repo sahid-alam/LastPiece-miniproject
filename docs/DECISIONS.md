@@ -292,9 +292,10 @@ adding a new objective.
 
 ---
 
-## D18 — Open question: is progressive widening (C2) worth a loop?
+## D18 — Keep progressive widening (C2) as a loop
 
-**Status.** Open. Decide with data by Oct 20.
+**Status.** Decided 2026-12-04: keep the loop. Was an open question; the
+original framing is kept below so the reasoning can be followed.
 
 **The issue.** `IndexFlatIP` scans every vector whatever the requested depth,
 so asking for 500 costs about the same as asking for 50 (D5 already says
@@ -306,3 +307,33 @@ substitution without a loop, and gives MMR the same pool size on every query.
 index (Track B), and Stage C time at both pool sizes. If the difference is
 negligible, simplify and say why. If it is not, keep the loop and cite the
 numbers. Either way the answer to "why not just fetch 500?" is ready.
+
+**What changed the rule.** The rule above only looked at time. Timing (#15) was
+close: fetching 500 once adds about 1.7 ms to a 34 ms text query. So the
+decision came down to quality, which the rule did not ask about. Measured on
+the main-comparison session (`scripts/eval_substitution.py`, EXPERIMENTS.md
+"Substitution diagnostics", 2026-12-04):
+
+| C2 variant | P@5 | ILD | Short lists | Mean latency (search + Stage C) |
+|---|---|---|---|---|
+| Widening loop, 50 up to 500 (kept) | 0.856 | 0.158 | 0% | 2.38 ms |
+| Fetch 500 once, MMR pool 50 (this entry's proposal) | 0.852 | 0.163 | 0% | 2.82 ms |
+| Fetch 500 once, MMR pool 500 | 0.851 | 0.164 | 0% | 3.49 ms |
+
+**Decision.** Keep the loop. It is more accurate and faster, and both
+alternatives keep lists just as full. Below 20% stock, the loop leads
+fetch-once by +0.029 P@5 on paired queries (95% bootstrap CI +0.013 to +0.047;
+one seed).
+
+**Why the loop is more accurate.** When most stock has sold, the loop hands MMR
+only the survivors from the top 50, which are all close to the query. Fetching
+once hands MMR survivors from as deep as rank 500, so MMR trades relevance for
+variety. The loop narrows MMR's pool as stock runs out, without a separate
+setting.
+
+**The trade-off accepted.** Fetching once gives slightly more diversity (ILD
++0.005) and has no loop to explain. We take the precision and keep the loop,
+which is already written and tested.
+
+**Answer to "why not just fetch 500?"** We measured it: it is slower and less
+accurate in exactly the depleted state substitution exists for.
