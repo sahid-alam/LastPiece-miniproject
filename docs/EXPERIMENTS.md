@@ -39,17 +39,21 @@ real data, 44419 items, 1000 steps; seed=42, k=5, n_candidates=50, max_candidate
 lambda fixed at 0.7. Looking for where text starts helping and where it starts
 hurting.
 
-| alpha | P@5 | Coverage | ILD | Notes |
-|-------|-----|----------|-----|-------|
-| 0.0 | | | | image only |
-| 0.2 | | | | |
-| 0.3 | | | | |
-| 0.4 | | | | |
-| 0.5 | | | | |
-| 0.6 | | | | |
-| 0.7 | | | | |
-| 0.8 | | | | |
-| 1.0 | | | | text only |
+### 2026-12-05 01:11 (real, alpha)
+
+real data, 44419 items, 1000 steps; seed=42, k=5, n_candidates=50, max_candidates=500, n_users=200, queries_per_user=5, deplete_fraction=0.9, encoder=patrickjohncyh/fashion-clip; sold items scored per D15; ILD in the alpha=0.5 fused space
+
+| System | alpha | lambda | P@5 | Coverage | Gini | ILD | Sold shown % | Latency mean (ms) | Latency p95 (ms) | Short lists % |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Ours, alpha=0.0 | 0 | 0.7 | 0.785 | 0.101 | 0.909 | 0.226 | 0.0 | 3.21 | 5.94 | 0.0 |
+| Ours, alpha=0.2 | 0.2 | 0.7 | 0.813 | 0.101 | 0.909 | 0.199 | 0.0 | 2.93 | 5.33 | 0.0 |
+| Ours, alpha=0.3 | 0.3 | 0.7 | 0.831 | 0.101 | 0.909 | 0.182 | 0.0 | 2.67 | 3.86 | 0.0 |
+| Ours, alpha=0.4 | 0.4 | 0.7 | 0.847 | 0.101 | 0.909 | 0.167 | 0.0 | 2.34 | 3.08 | 0.0 |
+| Ours, alpha=0.5 | 0.5 | 0.7 | 0.856 | 0.101 | 0.908 | 0.158 | 0.0 | 2.55 | 3.75 | 0.0 |
+| Ours, alpha=0.6 | 0.6 | 0.7 | 0.860 | 0.101 | 0.909 | 0.155 | 0.0 | 2.72 | 4.63 | 0.0 |
+| Ours, alpha=0.7 | 0.7 | 0.7 | 0.852 | 0.101 | 0.909 | 0.157 | 0.0 | 2.59 | 4.00 | 0.0 |
+| Ours, alpha=0.8 | 0.8 | 0.7 | 0.840 | 0.101 | 0.909 | 0.161 | 0.0 | 2.46 | 3.53 | 0.0 |
+| Ours, alpha=1.0 | 1 | 0.7 | 0.820 | 0.100 | 0.910 | 0.172 | 0.0 | 2.68 | 4.03 | 0.0 |
 
 ## Lambda sweep (diversity dial)
 
@@ -166,3 +170,10 @@ explain in the viva. Date each entry.
 - **The gap is significant in the depleted state on this session.** Paired over the same queries, loop minus fetch-once (pool 50) P@5 is +0.029 below 20% stock (95% bootstrap CI +0.013 to +0.047, 20 of 111 queries differ) and +0.004 overall (CI +0.001 to +0.006).
 - **Why the loop wins late:** when most stock has sold, the loop hands MMR only the few survivors from the top 50, which are all close to the query. Fetching once hands MMR survivors from as deep as rank 500, so MMR trades relevance for variety. The loop therefore shrinks MMR's pool as stock runs out, without a separate setting.
 - **This contradicts the #15 recommendation to drop the loop.** That was a timing-only judgement; with quality measured, the loop is both more accurate and faster.
+
+**2026-12-05: alpha sweep (Sahid).**
+- **Setup:** `run_experiments.py --sweep alpha`, lambda 0.7, same session as the main comparison. One seed.
+- **Fusing helps both ways:** image only (alpha 0) gives P@5 0.785 and text only (alpha 1) gives 0.820. Mixing them peaks at 0.860 (alpha 0.6), with 0.856 at the configured 0.5.
+- **Keep alpha at 0.5.** The 0.004 gain at 0.6 is within noise for one seed, and 0.5 is also where the text-query gap was measured (D3).
+- **Diversity moves the other way:** ILD is highest at alpha 0 (0.226). Image-only neighbours vary more in the fused space, but they are less relevant.
+- **Coverage is flat** (0.100-0.101) at every alpha. Coverage is limited by the 5000 slots, not by the fusion weight.
