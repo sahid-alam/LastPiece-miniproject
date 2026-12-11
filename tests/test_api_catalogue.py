@@ -145,3 +145,27 @@ def test_reset_puts_everything_back(cat):
 
 def test_exact_search_skips_typo_correction(cat):
     assert cat.search_text("red dres", exact=True)["query"]["corrections"] == []
+
+
+def test_explain_records_every_stage_without_touching_the_shop(cat):
+    before_stock, before_shown = cat.stock.n_available(), dict(cat.shown)
+    out = cat.explain(item_id="i0", sold=0.9)
+    depths = [r["depth"] for r in out["rounds"]]
+    assert depths[0] == 6 and all(b == min(a * 2, 24) for a, b in zip(depths, depths[1:]))
+    sold = {c["item_id"] for r in out["rounds"] for c in r["candidates"] if c["sold"]}
+    picks = [p["item_id"] for p in out["picks"]]
+    assert sold and not sold & set(picks) and "i0" not in picks
+    assert out["picks"][0]["redundancy"] == 0.0
+    assert cat.stock.n_available() == before_stock and dict(cat.shown) == before_shown
+
+
+def test_explain_with_nothing_sold_needs_no_widening(cat):
+    out = cat.explain(text="red shirt", sold=0.0, lambda_=1.0)
+    assert len(out["rounds"]) == 1 and out["sandbox_sold"] == 0
+    assert [p["item_id"] for p in out["picks"]] == out["plain"]
+
+
+def test_explain_rejects_bad_input(cat):
+    for kw in ({}, {"item_id": "i0", "sold": 1.0}, {"item_id": "i0", "lambda_": 2.0}):
+        with pytest.raises(BadRequest):
+            cat.explain(**kw)

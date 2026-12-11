@@ -64,6 +64,21 @@ export type Feed = {
 
 export type Options = Record<"category" | "colour" | "usage" | "gender", string[]>;
 
+export type Candidate = { item_id: string; score: number; sold: boolean; excluded: boolean };
+
+export type Explain = {
+  query: { kind: "item"; item: Item } | { kind: "text"; text: string };
+  vector: number[];
+  settings: { k: number; n_candidates: number; max_candidates: number; lambda: number; catalogue_size: number };
+  sandbox_sold: number;
+  rounds: { depth: number; candidates: Candidate[] }[];
+  items: Record<string, Item>;
+  picks: { item_id: string; relevance: number; redundancy: number; mmr: number }[];
+  plain: string[];
+  short_result: boolean;
+  timing: { encode_ms: number; stage_ms: number };
+};
+
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
     super(message);
@@ -111,6 +126,12 @@ export const api = {
   },
   sell: (form: FormData) =>
     call<{ item: Item; encode_ms: number; index_add_ms: number }>("/api/sell", { method: "POST", body: form }),
+  explain: (src: { item?: string; q?: string }, sold: number, lambda: number) => {
+    const p = new URLSearchParams({ sold: String(sold), lambda: String(lambda) });
+    if (src.item) p.set("item", src.item);
+    if (src.q) p.set("q", src.q);
+    return call<Explain>(`/api/explain?${p}`);
+  },
   reset: () => call<{ version: number }>("/api/reset", { method: "POST" }),
 };
 
