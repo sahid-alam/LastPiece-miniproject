@@ -34,6 +34,20 @@ real data, 44419 items, 1000 steps; seed=42, k=5, n_candidates=50, max_candidate
 | Ours, MMR off | 0.5 | 1 | 0.866 | 0.099 | 0.911 | 0.131 | 0.0 | 5.43 | 13.28 | 0.0 |
 | Ours, full | 0.5 | 0.7 | 0.856 | 0.101 | 0.908 | 0.158 | 0.0 | 2.39 | 3.04 | 0.0 |
 
+### 2026-12-11 17:13 (real, main)
+
+real data, 44419 items, 1000 steps; seed=42, k=5, n_candidates=50, max_candidates=500, n_users=200, queries_per_user=5, deplete_fraction=0.9, encoder=patrickjohncyh/fashion-clip; sold items scored per D15; ILD in the alpha=0.5 fused space
+
+| System | alpha | lambda | P@5 | Coverage | Gini | ILD | Sold shown % | Latency mean (ms) | Latency p95 (ms) | Short lists % |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Content-only (image) | 0 | n/a | 0.448 | 0.058 | 0.946 | 0.179 | 45.5 | 2.36 | 3.81 | 0.0 |
+| Content-only (text) | 1 | n/a | 0.469 | 0.058 | 0.946 | 0.123 | 45.3 | 2.02 | 2.46 | 0.0 |
+| Item-based CF | n/a | n/a | 0.000 | 0.000 | 1.000 | 0.557 | 98.9 | 0.00 | 0.00 | 98.1 |
+| Ours, MMR off | 0.5 | 1 | 0.866 | 0.099 | 0.911 | 0.131 | 0.0 | 2.19 | 2.44 | 0.0 |
+| Ours, full | 0.5 | 0.7 | 0.856 | 0.101 | 0.908 | 0.158 | 0.0 | 2.16 | 2.45 | 0.0 |
+
+- Item-based CF: co-occurrence density 4.23e-03 at session end; empty lists 98.1%; sold shown 98.9% of shown slots.
+
 ## Alpha sweep (fusion weight)
 
 lambda fixed at 0.7. Looking for where text starts helping and where it starts
@@ -261,3 +275,10 @@ explain in the viva. Date each entry.
 - **Budget:** end-to-end median 33.8 ms, p95 61.5 ms, about 16x under the 1 s limit. Encoding the query is about 92% of the time; retrieval plus Stage C is under 3 ms at the median. Item-to-item queries skip the encoder entirely.
 - **D18 evidence:** depth 500 costs +0.56 ms over depth 50 on FAISS (2.58 -> 3.14) and a 500-item pool costs +1.1 ms in Stage C (0.23 -> 1.34, MMR is O(pool x k)). Fetching 500 on every query would add about 1.7 ms (roughly 5% of the 33.8 ms total). The widening loop it would replace averages 0.42 extra rounds at 90% depletion and costs 3.83 ms in total there, versus about 4.5 ms for always-500, so the two are within a millisecond and both negligible next to encoding. Timing alone therefore does not justify the loop. Note the 500-pool changes what MMR sees, so a simplification should also be checked on ILD/P@5 (not measured here). That check was done on 2026-12-04 and the loop was kept: see "Substitution diagnostics" and D18.
 - **Caveats:** single machine, FAISS pinned to one thread by design; the depleted state uses uniformly random sales, not the simulator's sales order.
+
+**2026-12-11: item-based CF baseline (#14).**
+- **Setup:** `src/baselines/item_cf.py`, co-occurrence of items in the same user's history (views = each step's query item, purchases = each step's `sold_after`, attributed to that step's user per D16). It learns online and only from steps already served (`after_step`), with no popularity or content fallback and no stock filter, like the content-only rows. Same session, seed and D15 scoring as every other row (2026-12-11 17:13 table above).
+- **Result:** P@5 0.000 and coverage 0.000. 98.1% of queries get an empty list, because the viewed item has never appeared in an earlier history. In the 1.9% that get a list, 98.9% of shown slots are already sold: the only items that share a history with others are purchases, and a purchased unit is gone (P1).
+- **Density:** 4.23e-03 of the 44,419 x 44,419 co-occurrence matrix is non-zero at session end, and almost all of that mass connects sold items to each other.
+- **Reading:** this is the structural claim, measured. Purchase-based item CF has nothing to recommend for a single-unit catalogue, and the little it learns points at stock that no longer exists. The ILD of 0.557 and the 0.00 ms latency are artefacts of near-empty lists and should not be read as results.
+- **Other rows reproduce the 2026-10-12 table to three decimals**, so the session is unchanged.
