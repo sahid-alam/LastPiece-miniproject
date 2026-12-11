@@ -51,6 +51,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))  # `python scripts/...` puts scripts/, not the root, on the path
 
+from src.baselines.item_cf import ItemCFBaseline, item_cf_system  # noqa: E402
 from src.eval.runner import RunResult, System, content_only, ours, replay  # noqa: E402
 from src.eval.simulation import simulate_session  # noqa: E402
 
@@ -208,8 +209,7 @@ def main_rows(cfg: dict, index_at: Callable[[float], object], synthetic: bool, s
             Row("Content-only (image)", 0.0, None, lambda: content_only(index_at(0.0), k)),
             Row("Content-only (text)", 1.0, None, lambda: content_only(index_at(1.0), k)),
         ]
-    # Item-based CF (#14): a Row whose build() wraps a fresh ItemCFBaseline and
-    # sets system.after_step = lambda st: cf.observe(st.user_id, (st.query_id, *st.sold_after)).
+    rows.append(Row("Item-based CF", None, None, lambda: item_cf_system(ItemCFBaseline(), k)))
     return rows + [
         Row("Ours, MMR off", alpha, 1.0, ours_at(alpha, 1.0)),
         Row("Ours, full", alpha, lam, ours_at(alpha, lam)),
@@ -287,12 +287,22 @@ def main() -> None:
         item_ids, sim["n_users"], sim["queries_per_user"], sim["deplete_fraction"], seed
     )
     results: list[RunResult] = []
+    notes: list[str] = []
     for row in rows:
         print(f"replaying {len(steps)} steps: {row.name}", file=sys.stderr)
+        system = row.build()
         try:
-            results.append(replay(steps, item_ids, row.build(), relevant, ild_index.get_vector, k))
+            results.append(replay(steps, item_ids, system, relevant, ild_index.get_vector, k))
         except NotImplementedError as e:
             raise SystemExit(f"{e} is still a stub; see #3/#4/#6/#7. Use --synthetic meanwhile.") from e
+        cf = getattr(system, "cf", None)
+        if cf is not None:  # the diagnostics item_cf.py asks for
+            r = results[-1]
+            empty = sum(1 for s in r.steps if not s.shown) / len(r.steps) if r.steps else 0.0
+            notes.append(
+                f"{row.name}: co-occurrence density {cf.density(len(item_ids)):.2e} at session end; "
+                f"empty lists {100 * empty:.1f}%; sold shown {r.sold_shown_pct:.1f}% of shown slots."
+            )
 
     mode = "synthetic" if args.synthetic else "real"
     kind = args.sweep or "main"
@@ -305,6 +315,8 @@ def main() -> None:
         f"sold items scored per D15; ILD in the alpha={cfg['fusion']['alpha']} fused space"
     )
     block = f"### {now:%Y-%m-%d %H:%M} ({mode}, {kind})\n\n{config_line}\n\n{results_table(rows, results, k)}\n"
+    if notes:
+        block += "\n" + "\n".join(f"- {n}" for n in notes) + "\n"
     print(block)
 
     out_dir = Path(cfg["paths"]["results_dir"])
