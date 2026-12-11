@@ -255,6 +255,97 @@ class Catalogue:
             return self._recommend(self.index.get_vector(item_id), exclude=[item_id],
                                    scope=None, lambda_=lambda_, encode_ms=0.0)
 
+    def explain(self, item_id: str | None = None, text: str | None = None, sold: float = 0.0,
+                lambda_: float | None = None) -> dict:
+        """One query through every stage, recorded, for the "How it works" page.
+
+        Runs the real rerank_with_availability; nothing here re-implements a
+        stage. `sold` marks that fraction of the query's nearest
+        max_candidates as sold in a throwaway copy of the stock (seeded), so
+        the page can show filtering and widening on demand without touching
+        the shop's real stock or its coverage counters.
+        """
+        if not 0.0 <= sold < 1.0:
+            raise BadRequest("sold must be in [0, 1)")
+        lam = self.s.lambda_ if lambda_ is None else float(lambda_)
+        if not 0.0 <= lam <= 1.0:
+            raise BadRequest("lambda must be between 0 and 1")
+        with self._lock:
+            if item_id:
+                self._require(item_id)
+                t0 = time.perf_counter()
+                q = self.index.get_vector(item_id)
+                query = {"kind": "item", "item": self.public(item_id)}
+                exclude = [item_id]
+            elif text and text.strip():
+                if self.encoder is None:
+                    raise BadRequest("text search needs FashionCLIP; start the API with real data")
+                t0 = time.perf_counter()
+                q = self.encoder.encode_texts([text.strip()])[0]
+                query = {"kind": "text", "text": text.strip()}
+                exclude = []
+            else:
+                raise BadRequest("give an item or some text")
+            encode_ms = (time.perf_counter() - t0) * 1000
+
+            stock = Stock(self.stock.available_ids())
+            near, _, _ = self.index.search(q, self.s.max_candidates)
+            near = [i for i in near if i not in exclude]
+            hit = np.random.default_rng(self.s.seed).random(len(near)) < sold
+            for iid in np.asarray(near, dtype=object)[hit]:
+                stock.mark_sold(iid)
+
+            rounds: list[dict] = []
+
+            def recorded(qv: np.ndarray, depth: int):
+                out = self.index.search(qv, depth)
+                rounds.append({"depth": depth, "ids": out[0], "scores": out[2]})
+                return out
+
+            def run(l: float, retrieve) -> RerankResult:
+                return rerank_with_availability(
+                    query_vec=q, retrieve_fn=retrieve, stock=stock, k=self.s.k,
+                    n_candidates=self.s.n_candidates, max_candidates=self.s.max_candidates,
+                    lambda_=l, exclude_ids=exclude)
+
+            t1 = time.perf_counter()
+            result = run(lam, recorded)
+            stage_ms = (time.perf_counter() - t1) * 1000
+            plain = run(1.0, self.index.search)
+
+            # Annotate MMR's picks in the order it made them. The selection
+            # itself happened in mmr_select; this only reports the two terms
+            # it traded off for each pick.
+            picks, chosen = [], []
+            for iid in result.item_ids:
+                v = self.index.get_vector(iid)
+                rel = float(q @ v)
+                red = max((float(v @ c) for c in chosen), default=0.0)
+                picks.append({"item_id": iid, "relevance": rel, "redundancy": red,
+                              "mmr": lam * rel - (1 - lam) * red})
+                chosen.append(v)
+
+            last = rounds[-1]["ids"] if rounds else []
+            return {
+                "query": query,
+                "vector": [round(float(x), 4) for x in q],
+                "settings": {"k": self.s.k, "n_candidates": self.s.n_candidates,
+                             "max_candidates": self.s.max_candidates, "lambda": lam,
+                             "catalogue_size": len(self.items)},
+                "sandbox_sold": int(hit.sum()),
+                "rounds": [{
+                    "depth": r["depth"],
+                    "candidates": [{"item_id": i, "score": float(s), "excluded": i in exclude,
+                                    "sold": not stock.is_available(i)}
+                                   for i, s in zip(r["ids"], r["scores"])],
+                } for r in rounds],
+                "items": {i: self.public(i) for i in last},
+                "picks": picks,
+                "plain": plain.item_ids,
+                "short_result": result.short_result,
+                "timing": {"encode_ms": encode_ms, "stage_ms": stage_ms},
+            }
+
     def search_text(self, query: str, drop: Sequence[str] = (), lambda_: float | None = None,
                     exact: bool = False) -> dict:
         """exact=True searches the words as typed: the shopper's override when

@@ -152,6 +152,14 @@ def buy(item_id: str):
     return _call(cat().buy, item_id)
 
 
+@app.get("/api/explain")
+def explain(item: str | None = None, q: str | None = None, sold: float = 0.0,
+            lam: float | None = Query(None, alias="lambda")):
+    """One query through every stage, for the How it works page. Sandboxed:
+    the sold fraction applies to a copy of the stock, never the shop's."""
+    return _call(cat().explain, item, q, sold, lam)
+
+
 @app.get("/api/search")
 def search(q: str, drop: list[str] = Query(default=[]), lam: float | None = Query(None, alias="lambda"),
            exact: bool = False):

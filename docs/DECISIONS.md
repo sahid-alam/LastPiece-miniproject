@@ -388,3 +388,25 @@ item-to-item path, which the product page uses as is.
 - FastAPI's built-in OpenTelemetry hook and Next.js telemetry are both off.
 - Fonts are bundled by npm (`@fontsource`), never fetched from a CDN.
 - Uploaded photos stay in `data/uploads/`, which is gitignored.
+
+## D20 — "How it works" page: the real pipeline, recorded, on a sandbox stock
+
+**Decision.** `/how-it-works` in the shop walks one query through every stage:
+encode, retrieve 50, stock filter, widening rounds, MMR picks, final top-k.
+It is backed by `GET /api/explain`.
+
+**Why.** The viva needs Stage C made visible. The trace on search pages only
+gives counts.
+
+**How it stays honest.**
+- `Catalogue.explain` calls `rerank_with_availability` unchanged.
+- It records each `retrieve_fn` call to show the widening rounds.
+- The per-pick relevance and redundancy terms are reported after selection.
+  Nothing re-implements a stage.
+
+**Sandbox.**
+- The "already sold nearby" setting marks a seeded fraction of the query's
+  nearest `max_candidates` as sold.
+- This happens in a copy of the Stock. The shop's real stock and its coverage
+  counter are never touched, which is tested.
+- Demo-only, like D19: nothing here feeds `docs/EXPERIMENTS.md`.
