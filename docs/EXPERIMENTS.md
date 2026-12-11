@@ -98,6 +98,59 @@ real data, 44419 items, 1000 steps; seed=42, k=5, n_candidates=50, max_candidate
 | Ours, lambda=0.9 | 0.5 | 0.9 | 0.865 | 0.100 | 0.910 | 0.138 | 0.0 | 2.21 | 2.93 | 0.0 |
 | Ours, lambda=1.0 | 0.5 | 1 | 0.866 | 0.099 | 0.911 | 0.131 | 0.0 | 2.52 | 3.20 | 0.0 |
 
+## Modality gap (D3)
+
+Text-query P@5 vs item-to-item P@5, for the D3 trigger (gap > ~0.08 puts the dual index on the table). Produced by `scripts/eval_text_queries.py` (#18); same simulated session and replay as the main comparison. The text query is the query item's own description embedding (a row of emb_text.npy; verified equal to re-encoding the description). Stage C is identical for both arms, exclude_ids=[query_id].
+
+real data, 44419 items, 1000 steps; seed=42, k=5, n_candidates=50, max_candidates=500, alpha=0.5, lambda=0.7, n_users=200, queries_per_user=5, deplete_fraction=0.9, encoder=patrickjohncyh/fashion-clip; sold items scored per D15; ILD in the alpha=0.5 fused space
+
+At alpha=0.5:
+
+| System | alpha | lambda | P@5 | Coverage | Gini | ILD | Sold shown % | Latency mean (ms) | Latency p95 (ms) | Short lists % |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Item-to-item (fused query) | 0.5 | 0.7 | 0.856 | 0.101 | 0.908 | 0.158 | 0.0 | 3.11 | 5.49 | 0.0 |
+| Text query (item description) | 0.5 | 0.7 | 0.826 | 0.098 | 0.912 | 0.173 | 0.0 | 4.14 | 7.59 | 0.0 |
+
+
+Gap = P@5(item) - P@5(text) = +0.030; the 0.08 trigger does not fire.
+
+Both arms across fusion.alpha_sweep (the index changes with alpha; the text query stays the text vector; ILD always in the alpha=0.5 space):
+
+| System | alpha | lambda | P@5 | Coverage | Gini | ILD | Sold shown % | Latency mean (ms) | Latency p95 (ms) | Short lists % |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Item-to-item (fused query) | 0 | 0.7 | 0.785 | 0.101 | 0.909 | 0.226 | 0.0 | 4.12 | 7.57 | 0.0 |
+| Text query (item description) | 0 | 0.7 | 0.693 | 0.087 | 0.929 | 0.259 | 0.0 | 4.56 | 10.56 | 0.0 |
+| Item-to-item (fused query) | 0.2 | 0.7 | 0.813 | 0.101 | 0.909 | 0.199 | 0.0 | 6.95 | 13.91 | 0.0 |
+| Text query (item description) | 0.2 | 0.7 | 0.796 | 0.092 | 0.922 | 0.193 | 0.0 | 5.12 | 12.89 | 0.0 |
+| Item-to-item (fused query) | 0.3 | 0.7 | 0.831 | 0.101 | 0.909 | 0.182 | 0.0 | 2.83 | 5.44 | 0.0 |
+| Text query (item description) | 0.3 | 0.7 | 0.809 | 0.095 | 0.918 | 0.183 | 0.0 | 3.66 | 8.20 | 0.0 |
+| Item-to-item (fused query) | 0.4 | 0.7 | 0.847 | 0.101 | 0.909 | 0.167 | 0.0 | 3.17 | 5.64 | 0.0 |
+| Text query (item description) | 0.4 | 0.7 | 0.818 | 0.097 | 0.915 | 0.177 | 0.0 | 3.37 | 5.82 | 0.0 |
+| Item-to-item (fused query) | 0.5 | 0.7 | 0.856 | 0.101 | 0.908 | 0.158 | 0.0 | 3.11 | 5.49 | 0.0 |
+| Text query (item description) | 0.5 | 0.7 | 0.826 | 0.098 | 0.912 | 0.173 | 0.0 | 4.14 | 7.59 | 0.0 |
+| Item-to-item (fused query) | 0.6 | 0.7 | 0.860 | 0.101 | 0.909 | 0.155 | 0.0 | 4.79 | 10.99 | 0.0 |
+| Text query (item description) | 0.6 | 0.7 | 0.825 | 0.100 | 0.910 | 0.171 | 0.0 | 3.70 | 6.03 | 0.0 |
+| Item-to-item (fused query) | 0.7 | 0.7 | 0.852 | 0.101 | 0.909 | 0.157 | 0.0 | 3.04 | 4.78 | 0.0 |
+| Text query (item description) | 0.7 | 0.7 | 0.827 | 0.100 | 0.909 | 0.169 | 0.0 | 3.90 | 7.29 | 0.0 |
+| Item-to-item (fused query) | 0.8 | 0.7 | 0.840 | 0.101 | 0.909 | 0.161 | 0.0 | 3.12 | 4.97 | 0.0 |
+| Text query (item description) | 0.8 | 0.7 | 0.825 | 0.100 | 0.909 | 0.169 | 0.0 | 2.66 | 3.83 | 0.0 |
+| Item-to-item (fused query) | 1 | 0.7 | 0.820 | 0.100 | 0.910 | 0.172 | 0.0 | 2.66 | 3.62 | 0.0 |
+| Text query (item description) | 1 | 0.7 | 0.820 | 0.100 | 0.910 | 0.172 | 0.0 | 3.52 | 5.69 | 0.0 |
+
+| alpha | P@5 item | P@5 text | gap | fallback steps |
+|---|---|---|---|---|
+| 0 | 0.785 | 0.693 | +0.093 | 0 |
+| 0.2 | 0.813 | 0.796 | +0.018 | 0 |
+| 0.3 | 0.831 | 0.809 | +0.022 | 0 |
+| 0.4 | 0.847 | 0.818 | +0.029 | 0 |
+| 0.5 | 0.856 | 0.826 | +0.030 | 0 |
+| 0.6 | 0.860 | 0.825 | +0.035 | 0 |
+| 0.7 | 0.852 | 0.827 | +0.025 | 0 |
+| 0.8 | 0.840 | 0.825 | +0.015 | 0 |
+| 1 | 0.820 | 0.820 | +0.000 | 0 |
+
+Caveat: descriptions contain the category and colour words that D12 relevance is defined from (e.g. "Turtle Check Men Navy Blue Shirt" -> Shirts / Navy Blue), so these text queries are flattered by construction. Real shopper queries are shorter and lack brand words, so the true gap is probably larger than measured here.
+
 ## Substitution diagnostics
 
 Evidence that Stage C keeps lists full as stock depletes, and the data for
@@ -191,3 +244,10 @@ explain in the viva. Date each entry.
 - **The gap is significant in the depleted state on this session.** Paired over the same queries, loop minus fetch-once (pool 50) P@5 is +0.029 below 20% stock (95% bootstrap CI +0.013 to +0.047, 20 of 111 queries differ) and +0.004 overall (CI +0.001 to +0.006).
 - **Why the loop wins late:** when most stock has sold, the loop hands MMR only the few survivors from the top 50, which are all close to the query. Fetching once hands MMR survivors from as deep as rank 500, so MMR trades relevance for variety. The loop therefore shrinks MMR's pool as stock runs out, without a separate setting.
 - **This contradicts the #15 recommendation to drop the loop.** That was a timing-only judgement; with quality measured, the loop is both more accurate and faster.
+
+**2026-12-03: modality gap, D3 check (#18).**
+- **Gap at alpha=0.5:** P@5 item-to-item 0.856 (reproduces the main table) vs text query 0.826, gap +0.030. The 0.08 trigger does not fire, so the dual index stays in FUTURE_WORK.
+- **Gap by alpha:** +0.015 to +0.035 for alpha 0.2 to 0.8, 0.000 at alpha=1.0 (both arms are then the same text-to-text search). It exceeds 0.08 only at alpha=0 (+0.093), an image-only index that a pure-text query cannot match well; that is the modality gap in its raw form, and the fused index is what closes it.
+- **Best alpha for text queries:** 0.7 (P@5 0.827), but text P@5 is flat at 0.82 to 0.83 for alpha 0.5 to 1.0, so it is within noise of the config alpha 0.5. No change to config alpha is justified by this.
+- **Caveat:** descriptions contain the category and colour words D12 relevance is built from, so text queries are flattered by construction; real shopper queries are shorter and lack brand words. Treat the measured gap as a lower bound.
+- **Encode-equivalence:** re-encoding 20 sampled descriptions with ClipEncoder (cpu) gives min cosine 1.000000 against the stored emb_text rows, so using the stored row as the text query is exact. 7 items have empty descriptions; none was a query in this session (0 fallback steps), so the step list is unchanged.
