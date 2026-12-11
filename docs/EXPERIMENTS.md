@@ -48,6 +48,17 @@ real data, 44419 items, 1000 steps; seed=42, k=5, n_candidates=50, max_candidate
 
 - Item-based CF: co-occurrence density 4.23e-03 at session end; empty lists 98.1%; sold shown 98.9% of shown slots.
 
+### 2026-12-11 17:47 (real, main)
+
+real data, 44419 items, 1000 steps; seed=42, k=5, n_candidates=50, max_candidates=500, n_users=200, queries_per_user=5, deplete_fraction=0.9, encoder=openai/clip-vit-base-patch32; sold items scored per D15; ILD in the alpha=0.5 fused space
+
+| System | alpha | lambda | P@5 | Coverage | Gini | ILD | Sold shown % | Latency mean (ms) | Latency p95 (ms) | Short lists % |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Content-only (image) | 0 | n/a | 0.432 | 0.059 | 0.945 | 0.132 | 43.9 | 1.99 | 2.28 | 0.0 |
+| Content-only (text) | 1 | n/a | 0.463 | 0.057 | 0.946 | 0.073 | 45.6 | 2.06 | 2.56 | 0.0 |
+| Ours, MMR off | 0.5 | 1 | 0.850 | 0.099 | 0.911 | 0.082 | 0.0 | 2.30 | 2.72 | 0.0 |
+| Ours, full | 0.5 | 0.7 | 0.846 | 0.101 | 0.908 | 0.100 | 0.0 | 2.29 | 3.16 | 0.0 |
+
 ## Alpha sweep (fusion weight)
 
 lambda fixed at 0.7. Looking for where text starts helping and where it starts
@@ -282,3 +293,18 @@ explain in the viva. Date each entry.
 - **Density:** 4.23e-03 of the 44,419 x 44,419 co-occurrence matrix is non-zero at session end, and almost all of that mass connects sold items to each other.
 - **Reading:** this is the structural claim, measured. Purchase-based item CF has nothing to recommend for a single-unit catalogue, and the little it learns points at stock that no longer exists. The ILD of 0.557 and the 0.00 ms latency are artefacts of near-empty lists and should not be read as results.
 - **Other rows reproduce the 2026-10-12 table to three decimals**, so the session is unchanged.
+
+**2026-12-11: base CLIP vs FashionCLIP (#16).**
+- **Setup:** whole catalogue re-encoded with `openai/clip-vit-base-patch32`, the general model FashionCLIP was fine-tuned from (`scripts/encode_catalogue.py`, config copy in `data/processed/base_clip/`, gitignored). Same session, seed, scoring and settings. See the 17:47 table above, against the 17:13 FashionCLIP table.
+
+| System | P@5 FashionCLIP | P@5 base CLIP | Coverage FashionCLIP | Coverage base CLIP |
+|---|---|---|---|---|
+| Content-only (image) | 0.448 | 0.432 | 0.058 | 0.059 |
+| Content-only (text) | 0.469 | 0.463 | 0.058 | 0.057 |
+| Ours, MMR off | 0.866 | 0.850 | 0.099 | 0.099 |
+| Ours, full | 0.856 | 0.846 | 0.101 | 0.101 |
+
+- **Result:** FashionCLIP is ahead by 0.006 to 0.016 P@5 on every row. Coverage is the same to three decimals.
+- **Reading:** the fashion-tuned encoder buys a small, consistent precision gain from one seed. Almost all of the gap between the baselines and the pipeline comes from Stage C (about +0.39 P@5 and +0.04 coverage under either encoder), not from the choice of encoder. Our relevance rule uses the dataset's own article type, colour and usage labels, which a general model already separates well on clean studio photos. A harder relevance rule or real resale photos could widen the gap; that is untested.
+- **ILD is not comparable across the two tables.** Each run measures ILD in its own encoder's space, and base CLIP's space is more tightly clustered: 0.100 vs 0.158 for the full pipeline. Compare ILD only within a table.
+- **Decision unchanged:** FashionCLIP stays the default (D8). The ablation D8 planned is now run. It costs nothing extra at query time and is ahead on every row.
