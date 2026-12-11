@@ -210,8 +210,10 @@ function Encode({ d }: { d: Explain }) {
         <Barcode v={d.vector} />
       </div>
       <p className="mt-2 text-xs text-mute">
-        The 512 numbers, one bar each. Up is positive, down is negative. Photo and text vectors are averaged (α = 0.5)
-        and scaled to length 1.
+        The 512 numbers, one bar each. Up is positive, down is negative.{" "}
+        {d.query.kind === "text"
+          ? "A typed query uses the text encoder alone; each listing averages its photo and text vectors (α = 0.5)."
+          : "This piece's photo and text vectors were averaged (α = 0.5) and scaled to length 1."}
       </p>
     </>
   );
