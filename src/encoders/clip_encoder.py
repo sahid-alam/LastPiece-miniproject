@@ -63,8 +63,11 @@ class ClipEncoder:
     def dim(self) -> int:
         return int(self._model.config.projection_dim)
 
-    def encode_images(self, image_paths: Sequence[str | Path]) -> np.ndarray:
+    def encode_images(self, image_paths: Sequence[str | Path | "Image.Image"]) -> np.ndarray:
         """Encode images to L2-normalised float32 vectors, shape (n, 512).
+
+        Accepts paths or already-open PIL images; the demo's photo search and
+        Sell page hold uploads in memory and never write them to a temp file.
 
         A corrupt or missing file becomes a zero row plus a log line rather
         than an exception: one bad JPEG must not kill a 44k batch, and a zero
@@ -78,8 +81,11 @@ class ClipEncoder:
             images, rows = [], []
             for row, path in enumerate(image_paths[start:start + self.batch_size], start):
                 try:
-                    with Image.open(path) as im:
-                        images.append(im.convert("RGB"))
+                    if isinstance(path, Image.Image):
+                        images.append(path.convert("RGB"))
+                    else:
+                        with Image.open(path) as im:
+                            images.append(im.convert("RGB"))
                     rows.append(row)
                 except (OSError, ValueError) as e:
                     log.warning("unreadable image %s (%s); using a zero row", path, e)

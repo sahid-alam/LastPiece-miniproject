@@ -121,3 +121,50 @@ def test_composes_with_stage_c(index, ids):
     )
     assert len(res) == 5
     assert "i0" not in res.item_ids and "i1" not in res.item_ids
+
+
+def test_add_makes_a_new_listing_searchable(index, vecs):
+    new = vecs[0] * -1.0  # far from everything near vecs[0]
+    index.add(new[None, :], ["new1"])
+    ids, _, scores = index.search(new, 1)
+    assert ids == ["new1"] and scores[0] == pytest.approx(1.0, abs=1e-5)
+    assert np.allclose(index.get_vector("new1"), new)
+    assert len(index) == N + 1 and index.all_item_ids()[-1] == "new1"
+
+
+def test_add_rejects_existing_ids_and_bad_shapes(index, vecs):
+    with pytest.raises(ValueError):
+        index.add(vecs[:1], ["i0"])
+    with pytest.raises(ValueError):
+        index.add(vecs[:2], ["a"])
+
+
+def test_search_within_matches_full_search_on_the_subset(index, vecs, ids):
+    subset = ids[10:30]
+    got_ids, got_vecs, got_scores = index.search_within(vecs[12], 5, subset)
+    scores = vecs[10:30] @ vecs[12]
+    expected = [subset[i] for i in np.argsort(-scores)[:5]]
+    assert got_ids == expected
+    assert np.allclose(got_vecs, vecs[[ids.index(i) for i in expected]])
+    assert np.all(np.diff(got_scores) <= 1e-7)
+
+
+def test_search_within_depth_clipped_and_unknown_ids_ignored(index, vecs, ids):
+    got, _, _ = index.search_within(vecs[0], 50, ids[:3] + ["nope"])
+    assert sorted(got) == sorted(ids[:3])
+    assert index.search_within(vecs[0], 5, [])[0] == []
+
+
+def test_stock_list_item_makes_new_listing_available():
+    stock = Stock(["a"])
+    stock.list_item("b")
+    assert stock.is_available("b") and stock.n_available() == 2
+
+
+def test_repeated_adds_keep_every_vector_and_search_sees_them(index, vecs):
+    for n in range(5):
+        index.add(vecs[n][None, :] * -1.0, [f"neg{n}"])
+    for n in range(5):
+        assert np.allclose(index.get_vector(f"neg{n}"), -vecs[n])
+        assert index.search(-vecs[n], 1)[0] == [f"neg{n}"]
+    assert np.allclose(index.get_vector("i3"), vecs[3])  # originals intact after growth

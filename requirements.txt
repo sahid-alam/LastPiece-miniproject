@@ -13,6 +13,12 @@ faiss-cpu>=1.7.4
 
 # Demo
 streamlit>=1.31
+# Demo shop API (api/): serves the same pipeline to the Next.js front end in web/.
+# 0.165 is the version tested; the telemetry= switch in api/server.py needs a recent one.
+# uvicorn serves it; python-multipart parses photo uploads. None is needed for experiments or tests.
+fastapi>=0.165
+uvicorn>=0.30
+python-multipart>=0.0.9
 
 # Plots for the report
 matplotlib>=3.8

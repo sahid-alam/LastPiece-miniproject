@@ -337,3 +337,54 @@ which is already written and tested.
 
 **Answer to "why not just fetch 500?"** We measured it: it is slower and less
 accurate in exactly the depleted state substitution exists for.
+
+---
+
+## D19 — Demo shop: Next.js front end over a FastAPI wrapper
+
+**Status.** Decided 2026-12-05. The Streamlit app (`app/`) stays as the fallback.
+
+**What.** `api/` wraps the evaluated pipeline in a small HTTP API (FastAPI,
+one process, one shared `Stock`). `web/` is a Next.js shop with Shop, Search,
+product, Sell and Insights pages. Every result list still comes from
+`rerank_with_availability`, unchanged.
+
+**Why.** The demo has to show the three claims, not only state them: a sold
+piece disappears from every screen, a brand-new listing is recommendable at
+once, and unseen pieces get shown. A shop that two devices can use at once
+shows all three. Streamlit could share one stock through `st.cache_resource`,
+but its whole-page reruns and fixed widget set make a believable shop slow to
+build and slow to use. The team chose a web front end so the demo looks and
+behaves like a real marketplace; the API keeps that choice away from `src/`.
+
+**Trade-offs we accept.**
+- **Node 20+ becomes a demo requirement**, as do `fastapi`, `uvicorn` and
+  `python-multipart`. None of them is needed for the experiments or tests.
+- **Two processes**, started together by `./run_demo.sh`.
+- **The API must run as one worker**, because stock lives in its memory.
+
+**Demo-only behaviour: none of it is measured in EXPERIMENTS.md.**
+- **Typo correction** uses stdlib `difflib` against the catalogue's own words.
+- **Attribute filters** are read from the query (type, colour, gender,
+  occasion, brand) and applied as a search scope via
+  `VectorIndex.search_within`. Weak filters are relaxed when too few pieces
+  are left.
+- **The home feed** puts unseen pieces first.
+- **Search pages show 12 results** (`demo.results_k`). Product pages keep the
+  evaluated k = 5.
+
+If an examiner asks for numbers on these, the honest answer is that they are
+interface conveniences, not evaluated methods. The evaluated system is the
+item-to-item path, which the product page uses as is.
+
+**New mutations.**
+- **`VectorIndex.add`** appends a new listing in memory. Nothing is written
+  to `data/processed/`, so a restart returns to the evaluated catalogue.
+- **`Stock.list_item`** puts a new listing on sale. Selling still only
+  removes a piece from the stock set (D4).
+
+**Offline claim kept.**
+- FashionCLIP loads from disk with `HF_HUB_OFFLINE=1`.
+- FastAPI's built-in OpenTelemetry hook and Next.js telemetry are both off.
+- Fonts are bundled by npm (`@fontsource`), never fetched from a CDN.
+- Uploaded photos stay in `data/uploads/`, which is gitignored.
